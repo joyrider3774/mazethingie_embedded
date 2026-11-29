@@ -316,7 +316,8 @@ jobs:
             --aka-lib "$HOME/toolchains/Gamebuino_AKA_lib" \
             --lovyangfx "$HOME/Arduino/libraries/LovyanGFX" \
             --cross-windows \
-            --sdl2-mingw "$HOME/toolchains/SDL2/x86_64-w64-mingw32" \n            --chgame "$GITHUB_WORKSPACE/chgame-src"
+            --sdl2-mingw "$HOME/toolchains/SDL2/x86_64-w64-mingw32" \
+            --chgame "$GITHUB_WORKSPACE/chgame-src"
 
       - name: Upload the release files
         uses: actions/upload-artifact@v4
