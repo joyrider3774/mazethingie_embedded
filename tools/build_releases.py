@@ -571,9 +571,12 @@ def make_cart(built, chgame_dir, log, arduino_cli=None):
         return None, "no %s" % os.path.relpath(meta, ROOT)
     with open(meta, encoding="utf-8") as f:
         game_id = json.load(f)["id"]
-    #the picture every game keeps for its README, 256x256, which chcart scales to the
-    #128x128 the menu wants, two pixels to one
-    art = os.path.join(ROOT, "metadata", "screenshots", "title.png")
+    #the cart's picture: the box art tools/make_boxart.py draws for it (128x128, at most
+    #the 11 colours the menu's picture rule allows); without it the title screen every
+    #game keeps for its README, 256x256, which chcart scales to 128x128, two pixels to one
+    art = os.path.join(ROOT, "metadata", "boxart.png")
+    if not os.path.isfile(art):
+        art = os.path.join(ROOT, "metadata", "screenshots", "title.png")
     out = os.path.join(RELEASES, file_name("CHGame", "", "chgame"))
 
     with tempfile.TemporaryDirectory() as tmp:
