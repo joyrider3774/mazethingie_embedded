@@ -1,0 +1,19 @@
+# Mazethingie's own settings on the Kode Dot. Everything about the board - flash, PSRAM, cache, the
+# console, LVGL - arrives from kode-sdk's kbsp, whose sdkconfig.board CMakeLists.txt reads first.
+# Do not copy any of it here.
+
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="managed_components/kodediy__kbsp/partitions.csv"
+
+# An app never writes otadata, which is kodeOS's alone: where a reset lands is kodeOS's business
+CONFIG_KODEOS_BOOT_ROLE_APP=y
+
+# kodeOS's console stays up while the game runs: Platform_Log's lines go there
+CONFIG_KODEOS_CONSOLE=y
+
+# the P4's pixel accelerator scales the game's frame onto the glass and copies it into the
+# frame LVGL draws (kscreen_pic_scale, kscreen_frame_create): off, every pass is refused and the
+# CPU does both
+CONFIG_KODE_COMPOSE=y
+
+# the game runs in app_main's task, and draws and thinks there
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384

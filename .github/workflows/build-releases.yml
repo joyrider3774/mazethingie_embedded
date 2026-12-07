@@ -38,6 +38,8 @@ env:
   CORE_ARDUINO_SAMD: 1.8.14
   # the Gamebuino AKA side: the ESP-IDF version the AKA library's own projects use
   IDF_VERSION: v5.5.1
+  # the Kode Dot side: the ESP-IDF version kodeOS and kode-sdk are built with
+  KODEDOT_IDF_VERSION: v6.1
   # LovyanGFX and TFT_eSPI are what the ESPboy build needs. TFT_eSPI 2.4.76, which the development
   # machine has, was never released to the library index (it is a snapshot between 2.4.72 and 2.4.79):
   # the ESPboy draws through LovyanGFX and only includes TFT_eSPI's header, so 2.4.72 does as well
@@ -287,6 +289,18 @@ jobs:
           git clone --depth 1 https://github.com/jmp42/Gamebuino_AKA_lib.git \
             "$HOME/toolchains/Gamebuino_AKA_lib"
 
+      # ESP-IDF 6.1 for the Kode Dot build, beside the AKA's 5.5.1 and in the same tools folder:
+      # each version installs its own compilers and its own python_env there, and
+      # build_releases.py picks the environment of the version it builds with. Only the
+      # esp32p4 toolchain is asked for. kode-sdk is fetched by the build itself
+      - name: Install ESP-IDF for the Kode Dot
+        run: |
+          set -e
+          git clone -b ${KODEDOT_IDF_VERSION} --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/espressif/esp-idf.git "$HOME/toolchains/esp-idf-kodedot"
+          export IDF_TOOLS_PATH="$HOME/toolchains/espressif"
+          "$HOME/toolchains/esp-idf-kodedot/install.sh" esp32p4
+
       - name: Check out CHGame's tools, for the .chgame cart
         uses: actions/checkout@v4
         with:
@@ -314,6 +328,7 @@ jobs:
             --idf "$HOME/toolchains/esp-idf" \
             --idf-tools "$HOME/toolchains/espressif" \
             --aka-lib "$HOME/toolchains/Gamebuino_AKA_lib" \
+            --kodedot-idf "$HOME/toolchains/esp-idf-kodedot" \
             --lovyangfx "$HOME/Arduino/libraries/LovyanGFX" \
             --cross-windows \
             --sdl2-mingw "$HOME/toolchains/SDL2/x86_64-w64-mingw32" \

@@ -18,6 +18,7 @@ Every file is named <device>_<game><variant>.<ext>, for example PicoSystem_Mazet
                         Released twice: the one marked _ND holds the same game with DITHERING 0
   Playdate       .pdx.zip  unzip it and sideload the .pdx, it runs on the device and in the simulator
   Libretro       .zip   the core (<game>_libretro.dll) and its .info for RetroArch's cores and info folders
+  KodeDot        .bin   a kodeOS app: kodeOS's console `install`, the Arduino IDE's upload, or kode-emu install
   GBA            .gba   a Game Boy Advance ROM, for an emulator or a flash cart
   NDS            .nds   a Nintendo DS card image, for an emulator or a flash card
   3DS            .3dsx  a Nintendo 3DS program, for an emulator or the Homebrew Launcher
@@ -74,6 +75,8 @@ Usage:
                   C:/n64_dev)
   --emsdk DIR     the Emscripten SDK for the browser build (default EMSDK, or C:/github/emsdk)
   --dosdev DIR    DJGPP and CWSDPMI for the MS-DOS build (default DOSDEV, or C:/dos_dev)
+  --kodedot-idf DIR  the ESP-IDF 6.1 folder the Kode Dot build uses (default KODEDOT_IDF_PATH, or
+                  C:/github/esp-idf-v6.1). kode-sdk wants 6.1 and the AKA build 5.5, so each has its own
   --chgame DIR    the CHGame source repository (default CHGAME_DIR, or C:/github/CHGame),
                   whose tools write the CHGame .chgame cart. Without it the cart is the
                   one thing left out and everything else is built as usual
@@ -119,6 +122,7 @@ TARGETS = [
     ("Playdate", "", {}),
     ("Libretro", "", {}),
     ("Aka", "", {}),
+    ("KodeDot", "", {}),
     ("GBA", "", {}),
     ("NDS", "", {}),
     ("3DS", "", {}),
@@ -244,6 +248,11 @@ DEVICES = {
     # built from aka/, see build_aka. An ESP-IDF project, not a plain CMake one
     "Aka": {
         "aka": True,
+        "outputs": ["bin"],
+    },
+    # built from kodedot/, see build_kodedot. A kode-sdk app, an ESP-IDF project like the AKA's
+    "KodeDot": {
+        "kodedot": True,
         "outputs": ["bin"],
     },
     # built from gba/, see build_gba
@@ -701,18 +710,42 @@ def build_libretro(defines, build_dir, msys2, libretro_common, cross, log):
     return os.path.join(build_dir, "core")
 
 
-def idf_python(idf_tools):
+def idf_version(idf):
+    """The major.minor of the ESP-IDF in idf, such as "6.1", from its tools/cmake/version.cmake;
+    "" when it cannot be read"""
+    parts = {}
+    try:
+        with open(os.path.join(idf, "tools", "cmake", "version.cmake")) as f:
+            for line in f:
+                found = re.match(r"\s*set\(IDF_VERSION_(MAJOR|MINOR)\s+(\d+)\)", line)
+                if found:
+                    parts[found.group(1)] = found.group(2)
+    except OSError:
+        return ""
+    if "MAJOR" not in parts or "MINOR" not in parts:
+        return ""
+    return "%s.%s" % (parts["MAJOR"], parts["MINOR"])
+
+
+def idf_python(idf_tools, idf=""):
     """idf.py runs in the virtual environment ESP-IDF made for itself, not in whatever Python
     started this script: called with any other interpreter it stops at "No module named click".
-    Returns that environment's interpreter, or this one when there is no environment to find"""
+    Returns that environment's interpreter, or this one when there is no environment to find.
+
+    Each ESP-IDF version installs an environment of its own beside the others (idf5.5_py3.14_env,
+    idf6.1_py3.14_env) and they are not interchangeable: 5.5's idf.py stops in 6.1's environment.
+    So the one named after the version of idf is taken when there is one, and the newest of
+    whatever is there only when there is not"""
     roots = [idf_tools] if idf_tools else []
     roots.append(os.path.join(os.path.expanduser("~"), ".espressif"))
-    for root in roots:
-        for where in ("Scripts", "bin"):
-            found = sorted(glob.glob(os.path.join(root, "python_env", "*", where, "python*")))
-            found = [f for f in found if os.path.isfile(f) and not f.endswith(("w.exe", "-config"))]
-            if found:
-                return found[-1]
+    version = idf_version(idf) if idf else ""
+    for name in (["idf%s_py*" % version] if version else []) + ["*"]:
+        for root in roots:
+            for where in ("Scripts", "bin"):
+                found = sorted(glob.glob(os.path.join(root, "python_env", name, where, "python*")))
+                found = [f for f in found if os.path.isfile(f) and not f.endswith(("w.exe", "-config"))]
+                if found:
+                    return found[-1]
     return sys.executable
 
 
@@ -742,40 +775,31 @@ def find_idf_tools():
     return ""
 
 
-def build_aka(defines, build_dir, idf, idf_tools, aka_lib, log):
-    """Builds the Gamebuino AKA binary with ESP-IDF, returns the path of the build's files without
-    extension. This one is not plain CMake: an ESP-IDF project is built through idf.py, which wants
-    IDF_PATH and the tools it installed, so the environment is set up here rather than exported by
-    hand. "idf.py set-target" is never run: it would write a fresh sdkconfig over the defaults this
-    device needs (PSRAM above all) and the link would then fail on the DRAM segment"""
+def idf_env(idf, idf_tools, option, variable, log):
+    """The environment and the Python an idf.py build of the ESP-IDF in idf runs with, or None
+    after writing to log why there is none. option and variable are the command line option and
+    the environment variable that name idf, for the message when it is not there.
+
+    The compiler, cmake and ninja are where ESP-IDF installed them, not on the PATH: a shell
+    normally gets them from export.ps1 / export.sh, and this script is meant to be run without
+    one. idf_tools.py hands over the same settings, so they are asked for and applied here"""
     env = dict(os.environ)
     env["IDF_PATH"] = idf
     if idf_tools:
         env["IDF_TOOLS_PATH"] = idf_tools
-    env["AKA_LIB_DIR"] = aka_lib
     # idf.py refuses to run when it sees an MSYS2 or Git Bash environment around it, and this
     # script is as likely to be started from one as from a native shell. Those variables say
     # nothing idf.py needs, so the build gets an environment without them
     for shell_var in ("MSYSTEM", "MSYSTEM_PREFIX", "MSYSCON", "MINGW_PREFIX"):
         env.pop(shell_var, None)
-    source = os.path.join(PLATFORMS, "aka")
 
     if not os.path.isfile(os.path.join(idf, "tools", "idf.py")):
         with open(log, "w") as f:
             f.write("ESP-IDF was not found in %s.\n" % idf)
-            f.write("Pass --idf <folder>, or set IDF_PATH.\n")
-        return None
-    if not os.path.isfile(os.path.join(aka_lib, "components", "gamebuino", "include_lib", "gamebuino.h")):
-        with open(log, "w") as f:
-            f.write("the Gamebuino AKA library was not found in %s.\n" % aka_lib)
-            f.write("Clone https://github.com/jmp42/Gamebuino_AKA_lib and pass --aka-lib <folder>,"
-                    " or set AKA_LIB_DIR.\n")
+            f.write("Pass %s <folder>, or set %s.\n" % (option, variable))
         return None
 
-    # The compiler, cmake and ninja are where ESP-IDF installed them, not on the PATH: a shell
-    # normally gets them from export.ps1 / export.sh, and this script is meant to be run without
-    # one. idf_tools.py hands over the same settings, so they are asked for and applied here
-    python = idf_python(idf_tools)
+    python = idf_python(idf_tools, idf)
     export = subprocess.run([python, os.path.join(idf, "tools", "idf_tools.py"),
                              "export", "--format", "key-value"],
                             capture_output=True, text=True, env=env)
@@ -795,11 +819,62 @@ def build_aka(defines, build_dir, idf, idf_tools, aka_lib, log):
         # the PATH it gives keeps the one already set as a placeholder
         value = value.replace("%PATH%", env.get("PATH", "")).replace("$PATH", env.get("PATH", ""))
         env[name] = value
+    return env, python
+
+
+def build_aka(defines, build_dir, idf, idf_tools, aka_lib, log):
+    """Builds the Gamebuino AKA binary with ESP-IDF, returns the path of the build's files without
+    extension. This one is not plain CMake: an ESP-IDF project is built through idf.py, which wants
+    IDF_PATH and the tools it installed, so the environment is set up here rather than exported by
+    hand. "idf.py set-target" is never run: it would write a fresh sdkconfig over the defaults this
+    device needs (PSRAM above all) and the link would then fail on the DRAM segment"""
+    source = os.path.join(PLATFORMS, "aka")
+    if not os.path.isfile(os.path.join(aka_lib, "components", "gamebuino", "include_lib", "gamebuino.h")):
+        with open(log, "w") as f:
+            f.write("the Gamebuino AKA library was not found in %s.\n" % aka_lib)
+            f.write("Clone https://github.com/jmp42/Gamebuino_AKA_lib and pass --aka-lib <folder>,"
+                    " or set AKA_LIB_DIR.\n")
+        return None
+    prepared = idf_env(idf, idf_tools, "--idf", "IDF_PATH", log)
+    if not prepared:
+        return None
+    env, python = prepared
+    env["AKA_LIB_DIR"] = aka_lib
 
     command = [python, os.path.join(idf, "tools", "idf.py"),
                "-C", source, "-B", build_dir]
     command += ["-D%s=%s" % (name, value) for name, value in sorted(defines.items())]
     command += ["-DAKA_LIB_DIR=" + aka_lib.replace(os.sep, "/"), "build"]
+    with open(log, "w") as f:
+        result = subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, env=env)
+    if result.returncode != 0:
+        return None
+    return os.path.join(build_dir, GAME)
+
+
+def build_kodedot(defines, build_dir, idf, idf_tools, log):
+    """Builds the Kode Dot app with ESP-IDF 6.1, returns the path of the build's files without
+    extension: <game>.bin is the image kodeOS installs. A kode-sdk app is an ESP-IDF project like
+    the AKA's, built through idf.py the same way. kode-sdk itself is not in the repository: the
+    component manager fetches it on the first build, into platforms/kodedot/managed_components,
+    which later builds reuse. The chip is named in its CMakeLists.txt, so set-target is never
+    run here either"""
+    source = os.path.join(PLATFORMS, "kodedot")
+    version = idf_version(idf)
+    if version and version != "6.1":
+        with open(log, "w") as f:
+            f.write("the ESP-IDF in %s is %s, and kode-sdk is built with 6.1.\n" % (idf, version))
+            f.write("Pass --kodedot-idf <an ESP-IDF 6.1 folder>, or set KODEDOT_IDF_PATH.\n")
+        return None
+    prepared = idf_env(idf, idf_tools, "--kodedot-idf", "KODEDOT_IDF_PATH", log)
+    if not prepared:
+        return None
+    env, python = prepared
+
+    command = [python, os.path.join(idf, "tools", "idf.py"),
+               "-C", source, "-B", build_dir]
+    command += ["-D%s=%s" % (name, value) for name, value in sorted(defines.items())]
+    command += ["build"]
     with open(log, "w") as f:
         result = subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, env=env)
     if result.returncode != 0:
@@ -1095,6 +1170,8 @@ def main():
     parser.add_argument("--idf-tools", default=find_idf_tools(),
                         help="where ESP-IDF put its tools. IDF_TOOLS_PATH when it is set, else "
                              "whichever of ~/.espressif and C:\\Espressif holds them")
+    parser.add_argument("--kodedot-idf", default=os.environ.get("KODEDOT_IDF_PATH", "C:/github/esp-idf-v6.1"),
+                        help="the ESP-IDF 6.1 folder the Kode Dot build uses (default KODEDOT_IDF_PATH)")
     parser.add_argument("--aka-lib", default=os.environ.get("AKA_LIB_DIR", "C:/github/Gamebuino_AKA_lib"),
                         help="a checkout of Gamebuino_AKA_lib for the AKA build (default AKA_LIB_DIR)")
     parser.add_argument("--psn00bsdk", default=os.environ.get("PSN00BSDK_PREFIX", "C:/psn00bsdk"))
@@ -1180,6 +1257,8 @@ def main():
             built = build_windows(defines, build_dir, args.msys2, cross, args.lovyangfx, log)
         elif DEVICES[device].get("aka"):
             built = build_aka(defines, build_dir, args.idf, args.idf_tools, args.aka_lib, log)
+        elif DEVICES[device].get("kodedot"):
+            built = build_kodedot(defines, build_dir, args.kodedot_idf, args.idf_tools, log)
         elif DEVICES[device].get("gba"):
             built = build_gba(defines, build_dir, args.msys2, args.devkitpro, log)
         elif DEVICES[device].get("nds"):

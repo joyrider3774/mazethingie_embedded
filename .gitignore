@@ -7,6 +7,9 @@
 # build_aka_sdl - so one pattern covers the lot
 /platforms/*/build*
 /platforms/playdate/Source/pdex.*
+# what ESP-IDF's component manager fetches for the Kode Dot build (kode-sdk), and its lock file
+/platforms/kodedot/managed_components/
+/platforms/kodedot/dependencies.lock
 /platforms/playdate/*.pdx
 # the Arduino IDE's, at the root
 /build

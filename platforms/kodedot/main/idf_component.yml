@@ -1,0 +1,14 @@
+## kode-sdk, pinned to one release: kode (kode.h, for the buttons, the sound and the files) and
+## kscreen (LVGL on the glass, from the game's own Active Object, which brings kodeOS's UI kit and
+## LVGL with it). Everything below them - kode_sys, kaos, kqp, khal, kdrv, klog, kbsp and the rest -
+## arrives at the same version without being named. The component manager fetches them into
+## ../managed_components on the first build.
+dependencies:
+  kodediy/kode:
+    git: https://github.com/kodediy/kode-sdk.git
+    path: components/kode
+    version: v0.1.6
+  kodediy/kscreen:
+    git: https://github.com/kodediy/kode-sdk.git
+    path: components/kscreen
+    version: v0.1.6
