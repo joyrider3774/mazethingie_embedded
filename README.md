@@ -6,9 +6,9 @@ Mazethingie is a maze generator / game. I initially developed it to learn how to
 ## Screenshots
 The game at twice its own 128x128:
 
-| Title screen | In game |
-| --- | --- |
-| ![Mazethingie title screen](metadata/screenshots/title.png) | ![Mazethingie in game](metadata/screenshots/ingame.png) |
+| Title screen | In game | Box art |
+| --- | --- | --- |
+| ![Mazethingie title screen](metadata/screenshots/title.png) | ![Mazethingie in game](metadata/screenshots/ingame.png) | <img src="metadata/boxart.png" alt="Mazethingie box art" width="256"> |
 
 ## Game Features:
 - Every maze is generated on the spot, no two are the same
