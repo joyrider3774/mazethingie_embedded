@@ -7,5 +7,12 @@
   "genre": "Puzzle",
   "license": "MIT",
   "url": "https://github.com/joyrider3774/mazethingie_embedded",
-  "sourceUrl": "https://github.com/joyrider3774/mazethingie_embedded"
+  "sourceUrl": "https://github.com/joyrider3774/mazethingie_embedded",
+  "buttons": [
+    {"control": "D-pad", "action": "Move / maze size in menu"},
+    {"control": "A", "action": "Confirm / title after solving"},
+    {"control": "B", "action": "Title screen"},
+    {"control": "Hold A + D-pad", "action": "Change maze size"},
+    {"control": "Hold START", "action": "Back to game menu"}
+  ]
 }
