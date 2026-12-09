@@ -39,9 +39,14 @@ set(GAME_NAME Mazethingie)
 # the game's folder, next to this one unless a build copies this folder somewhere else
 set(GAME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../source/mazethingie_embedded" CACHE PATH "the game's source folder")
 
-# where drawing goes, see SCREENBUFFER in PlatformPSX.h: 1, 8 or 16, the screen is never drawn to
-# straight
-set(SCREENBUFFER 16 CACHE STRING "SCREENBUFFER setting: 1, 8 or 16")
+# where drawing goes, see SCREENBUFFER in PlatformPSX.h: 0 (straight into the frame the GPU is
+# handed, the default), 1, 8 or 16. 0 is what PlatformPSX.h itself defaults to and the fastest:
+# nothing is converted when the frame is sent. 16 converted the whole screen every frame
+set(SCREENBUFFER 0 CACHE STRING "SCREENBUFFER setting: 0, 1, 8 or 16")
+set_property(CACHE SCREENBUFFER PROPERTY STRINGS 0 1 8 16)
+if(NOT SCREENBUFFER MATCHES "^(0|1|8|16)$")
+    message(FATAL_ERROR "SCREENBUFFER has to be 0, 1, 8 or 16, not ${SCREENBUFFER}")
+endif()
 
 # 1 = the colours of an image are spread over the ones the buffer can hold instead of every colour
 # becoming the nearest one there is, 0 = they are not. An 8 bpp and a 1 bpp buffer have something

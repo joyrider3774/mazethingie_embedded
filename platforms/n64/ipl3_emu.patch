@@ -1,0 +1,28 @@
+--- a/boot/ipl3.c
++++ b/boot/ipl3.c
+@@ -275,7 +275,11 @@
+     int memsize;
+     bool bbplayer = (*MI_VERSION & 0xF0) == 0xB0;
+ 
+-    if (!bbplayer && *RI_SELECT == 0) {
++    // EMULATOR-ONLY BUILD: never configure the RDRAM chips, always find the memory the way a warm
++    // boot does, by writing to it. Emulators have the memory working from the start, and mupen64plus
++    // takes libdragon's chip configuration for 64 MiB and finds no chips. A real N64 needs the chips
++    // configured on a cold boot, so this build is for emulators only and never for a release ROM
++    if (false && !bbplayer && *RI_SELECT == 0) {
+         memsize = rdram_init(mem_bank_init);
+     } else {
+         if (bbplayer) {
+@@ -367,6 +371,12 @@
+     bootinfo->memory_size = memsize;
+     bootinfo->flags = (ipl2_romType << 24) | (ipl2_tvType << 16) | (ipl2_resetType << 8) | (bbplayer ? 1 : 0);
+     bootinfo->padding = 0;
++    // Also where the commercial IPL3 (and the compat build) leave the memory size: emulators
++    // such as mupen64plus read it from here after boot, and finding none took 64 MiB
++    if (!bbplayer) {
++        *(volatile uint32_t *)0x80000318 = memsize;
++        data_cache_hit_writeback_invalidate((void*)0x80000318, 4);
++    }
+ #else
+     if (!bbplayer) {
+         *(volatile uint32_t *)0x80000300 = ipl2_tvType;

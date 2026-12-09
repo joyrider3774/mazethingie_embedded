@@ -198,20 +198,77 @@ static inline void WritePixel(uint16_t bgr)
 	}
 }
 
+//How many of the next pixels lie in the current row of the window and wholly on the game's screen,
+//where they can be written straight into the page without asking about every one. 0 when the
+//cursor is off the screen, and WritePixel then takes them one at a time
+static inline int32_t RowRun(int32_t length)
+{
+	int32_t n = windowRight - cursorX + 1;
+	if (n > length)
+		n = length;
+	if ((cursorY < 0) || (cursorY >= WINDOW_HEIGHT) || (cursorX < 0) || (cursorX + n > WINDOW_WIDTH))
+		return 0;
+	return n;
+}
+
+//moves the cursor past n pixels of a run RowRun gave
+static inline void SkipRun(int32_t n)
+{
+	cursorX += n;
+	if (cursorX > windowRight)
+	{
+		cursorX = windowLeft;
+		cursorY++;
+	}
+}
+
+//The pixels a row at a time where they are on screen: a pixel at a time, each checked against the
+//screen and the window, was most of what drawing cost on this 16.8 MHz machine
 void PlatformGBADisplay::writePixels(const uint16_t* data, int32_t length, bool swap)
 {
-	for (int32_t i = 0; i < length; i++)
+	while (length > 0)
 	{
-		const uint16_t value = swap ? data[i] : (uint16_t)((data[i] >> 8) | (data[i] << 8));
-		WritePixel(ToBGR555(value));
+		const int32_t n = RowRun(length);
+		if (n <= 0)
+		{
+			const uint16_t value = swap ? *data : (uint16_t)((*data >> 8) | (*data << 8));
+			WritePixel(ToBGR555(value));
+			data++;
+			length--;
+			continue;
+		}
+		uint16_t* d = &BITMAP_PAGE(drawPage)[cursorY * BITMAP_WIDTH + cursorX];
+		if (swap)
+			for (int32_t i = 0; i < n; i++)
+				d[i] = ToBGR555(data[i]);
+		else
+			for (int32_t i = 0; i < n; i++)
+				d[i] = ToBGR555((uint16_t)((data[i] >> 8) | (data[i] << 8)));
+		data += n;
+		length -= n;
+		SkipRun(n);
 	}
 }
 
 void PlatformGBADisplay::writeColor(uint16_t color, uint32_t length)
 {
 	const uint16_t bgr = ToBGR555(color);
-	while (length--)
-		WritePixel(bgr);
+	int32_t left = (int32_t)length;
+	while (left > 0)
+	{
+		const int32_t n = RowRun(left);
+		if (n <= 0)
+		{
+			WritePixel(bgr);
+			left--;
+			continue;
+		}
+		uint16_t* d = &BITMAP_PAGE(drawPage)[cursorY * BITMAP_WIDTH + cursorX];
+		for (int32_t i = 0; i < n; i++)
+			d[i] = bgr;
+		left -= n;
+		SkipRun(n);
+	}
 }
 
 void PlatformGBADisplay::fillRect(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t color)

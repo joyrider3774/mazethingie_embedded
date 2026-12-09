@@ -47,6 +47,10 @@ static surface_t frameSurface;
 static uint16_t* framePixels = NULL;
 //where the frame sits on screen and how much it is blown up
 static float frameX = 0.0f, frameY = 0.0f, frameScale = 1.0f;
+#if N64_EMU_COMPAT
+//the frame column each screen column of the scaled frame shows
+static uint16_t cpuPresentCol[SCREEN_N64_WIDTH];
+#endif
 
 //RGB565 to the 5551 pixel the RDP draws, the last bit is the one that says the pixel is there
 static inline uint16_t ToRGBA5551(uint16_t color)
@@ -323,6 +327,33 @@ void Platform_PresentFrame(void)
 		return;
 #endif
 
+#if N64_EMU_COMPAT
+	//the screen that is shown next, every screen pixel takes the frame pixel it falls on
+	surface_t* screen = display_get();
+	const int size = (int)(WINDOW_WIDTH * frameScale);
+	const int left = (int)frameX, top = (int)frameY;
+	for (int y = 0; y < SCREEN_N64_HEIGHT; y++)
+	{
+		uint16_t* d = (uint16_t*)((uint8_t*)screen->buffer + y * screen->stride);
+		if (y < top || y >= top + size)
+		{
+			memset(d, 0, SCREEN_N64_WIDTH * sizeof(uint16_t));
+			continue;
+		}
+		const uint16_t* s = &framePixels[((y - top) * WINDOW_HEIGHT / size) * WINDOW_WIDTH];
+		memset(d, 0, left * sizeof(uint16_t));
+		for (int x = 0; x < size; x++)
+			d[left + x] = s[cpuPresentCol[x]];
+		memset(&d[left + size], 0, (SCREEN_N64_WIDTH - left - size) * sizeof(uint16_t));
+	}
+	//the video hardware reads memory, not the processor's cache
+	data_cache_hit_writeback(screen->buffer, (size_t)screen->stride * SCREEN_N64_HEIGHT);
+	display_show(screen);
+#else
+	//the frame was written by the processor, so as far as the RDP is concerned it is still in its
+	//cache and not in memory yet
+	data_cache_hit_writeback(framePixels, (size_t)WINDOW_WIDTH * WINDOW_HEIGHT * sizeof(uint16_t));
+
 	//the frame was written by the processor, so as far as the RDP is concerned it is still in its
 	//cache and not in memory yet
 	data_cache_hit_writeback(framePixels, (size_t)WINDOW_WIDTH * WINDOW_HEIGHT * sizeof(uint16_t));
@@ -340,13 +371,16 @@ void Platform_PresentFrame(void)
 	parms.scale_y = frameScale;
 	rdpq_tex_blit(&frameSurface, frameX, frameY, &parms);
 	rdpq_detach_show();
+#endif
 }
 
 static void DisplayInit(void)
 {
 	//two screens, drawn in one while the other is shown
 	display_init(RESOLUTION_320x240, DEPTH_16_BPP, 2, GAMMA_NONE, FILTERS_RESAMPLE);
+#if !N64_EMU_COMPAT
 	rdpq_init();
+#endif
 
 	//the frame the game draws in, which the RDP reads as a texture
 	frameSurface = surface_alloc(FMT_RGBA16, WINDOW_WIDTH, WINDOW_HEIGHT);
@@ -362,6 +396,10 @@ static void DisplayInit(void)
 #endif
 	frameX = (float)((SCREEN_N64_WIDTH - (int)(WINDOW_WIDTH * frameScale)) / 2);
 	frameY = (float)((SCREEN_N64_HEIGHT - (int)(WINDOW_HEIGHT * frameScale)) / 2);
+#if N64_EMU_COMPAT
+	for (int x = 0; x < (int)(WINDOW_WIDTH * frameScale); x++)
+		cpuPresentCol[x] = (uint16_t)(x * WINDOW_WIDTH / (int)(WINDOW_WIDTH * frameScale));
+#endif
 }
 
 // ===========================================================================
@@ -548,10 +586,40 @@ static void ToneFill(short* buffer, size_t numsamples)
 }
 
 //fills every buffer the sound hardware has room for, which is what keeps it playing
+#if N64_EMU_COMPAT
+//the sound hardware's registers
+typedef struct
+{
+	volatile uint32_t address, length, control, status, dacrate, bitrate;
+} ToneAIRegs;
+#define TONE_AI ((ToneAIRegs*)0xA4500000)
+#define TONE_AI_FULL (1u << 31)
+//samples in a buffer, both channels, a 25th of a second rounded down to what the hardware takes
+#define TONE_BUFFER_SAMPLES ((TONE_RATE / 25) & ~7)
+//one more than the hardware holds, so the one being filled is never one it is still playing
+#define TONE_AI_BUFFERS 3
+static short toneBuffers[TONE_AI_BUFFERS][TONE_BUFFER_SAMPLES * 2] __attribute__((aligned(16)));
+static uint8_t toneNext = 0;
+#endif
+
 static void ToneUpdate(void)
 {
 	if (!soundReady)
 		return;
+#if N64_EMU_COMPAT
+	//the hardware holds two buffers, the one playing and the next, and says when it has both
+	while (!(TONE_AI->status & TONE_AI_FULL))
+	{
+		short* buffer = toneBuffers[toneNext];
+		toneNext = (uint8_t)((toneNext + 1) % TONE_AI_BUFFERS);
+		ToneFill(buffer, TONE_BUFFER_SAMPLES);
+		data_cache_hit_writeback(buffer, sizeof(toneBuffers[0]));
+		TONE_AI->address = PhysicalAddr(buffer);
+		TONE_AI->length = sizeof(toneBuffers[0]);
+		TONE_AI->control = 1;
+	}
+	return;
+#endif
 	while (audio_can_write())
 	{
 		short* buffer = audio_write_begin();
@@ -598,7 +666,20 @@ static void TonePush(uint32_t step, uint32_t samples, bool open)
 
 static void SoundInit(void)
 {
+#if N64_EMU_COMPAT
+	//the rate the way libdragon's audio_init works it out, from the clock of the kind of television
+	const tv_type_t tv = get_tv_type();
+	const uint32_t clock = (tv == TV_PAL) ? 49656530u : ((tv == TV_MPAL) ? 48628322u : 48681818u);
+	const uint32_t dacrate = (uint32_t)(((2 * clock) / TONE_RATE + 1) / 2);
+	const uint32_t bitrate = (dacrate / 66 > 16) ? 16 : dacrate / 66;
+	TONE_AI->dacrate = dacrate - 1;
+	TONE_AI->bitrate = bitrate - 1;
+	memset(toneBuffers, 0, sizeof(toneBuffers));
+	data_cache_hit_writeback(toneBuffers, sizeof(toneBuffers));
+	toneNext = 0;
+#else
 	audio_init(TONE_RATE, TONE_BUFFERS);
+#endif
 	toneFirst = 0;
 	toneCount = 0;
 	tonePhase = 0;

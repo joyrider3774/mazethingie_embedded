@@ -35,6 +35,17 @@
 #define SCALESCREEN 1
 #endif
 
+//1 = a build for the mupen64plus core of web emulators (EmulatorJS), which shows nothing and crashes
+//with an ordinary one: the processor scales the frame onto the screen itself, as that core only
+//emulates the RSP at a high level and cannot run libdragon's own RSP code the RDP is drawn with, and
+//the sound buffers are handed to the sound hardware here by their physical address, as that core
+//takes the address libdragon's audio gives it as it is and reads outside its memory. Its ROM also
+//needs an IPL3 that does not set up the RDRAM chips itself. 0 = the RDP draws the frame and
+//libdragon plays the sound, which is what a real N64 runs best. A build can still set it itself
+#ifndef N64_EMU_COMPAT
+#define N64_EMU_COMPAT 0
+#endif
+
 //how loud tones play, 0 (silent) to 100. A build can still set it itself
 #ifndef SOUNDVOLUME
 #define SOUNDVOLUME 60

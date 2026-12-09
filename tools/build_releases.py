@@ -128,6 +128,9 @@ TARGETS = [
     ("3DS", "", {}),
     ("PSX", "", {}),
     ("N64", "", {}),
+    # for the mupen64plus of web emulators, which shows nothing of the ordinary one and crashes on
+    # its sound, and boots with an IPL3 a real N64 cannot. See N64_EMU_COMPAT in PlatformN64.h
+    ("N64", "_Web", {"N64_EMU_COMPAT": 1}),
     ("PSP", "", {}),
     ("Vita", "", {}),
 ]
