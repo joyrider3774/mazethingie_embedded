@@ -113,7 +113,7 @@ Every [release](https://github.com/joyrider3774/mazethingie_embedded/releases) h
 
 Holding RESET on the Tufty 2350 until the rear LEDs are dark puts it to sleep, a front button wakes it up again, with UP and DOWN held as well it goes into shipping mode instead.
 
-The Thumby Color's display is 128x128, the game's own size, so it is shown 1:1 over the whole screen. That build has not been tried on the device itself yet.
+The Thumby Color's display is 128x128, the game's own size, so it is shown 1:1 over the whole screen. Both revisions of the device work: the game reads the display's ID at start and sets up the GC9107 of the first units or the ST7735S of later ones. That build has not been tried on the device itself yet.
 
 The CHGame's display is 128x128 as well. The game draws straight to it, a 1 bpp screen buffer can be built in with `-DSCREENBUFFER=1`. Its 20464 bytes of RAM have no room for an 8 bpp one.
 

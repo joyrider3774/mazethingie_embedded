@@ -5,7 +5,7 @@
 //what this supplies, the functions are in PlatformThumby.cpp.
 //
 //The Thumby Color is an RP2350A (two Cortex-M33 at 150 MHz) with 520 KB of RAM, 16 MB of flash and a
-//0.85" 128x128 GC9107 display on SPI. It builds with the arduino-pico core as its Generic RP2350
+//0.85" 128x128 GC9107 or ST7735S display on SPI. It builds with the arduino-pico core as its Generic RP2350
 //board with the RP2350A chip variant. LovyanGFX's RP2040 support does not build with that core's
 //Pico SDK, so as on the PicoSystem the display class is a small one of its own below: it offers the
 //LovyanGFX calls the game makes, the same way LovyanGFX takes them, so the game's LOVYANGFX drawing

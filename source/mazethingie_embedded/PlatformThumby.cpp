@@ -1,8 +1,8 @@
 //Platform.h for the TinyCircuits Thumby Color, built with the arduino-pico core (board: Generic
 //RP2350, chip variant RP2350A, flash size 16 MB). The hardware, as CircuitPython's board files and
 //TinyCircuits' own game engine have it:
-//  display  GC9107 128x128 on SPI0: SCK 18, MOSI 19, chip select 17, data/command 16, reset 4,
-//           backlight 7 (PWM)
+//  display  GC9107 128x128 on SPI0, on later units an ST7735S (see PlatformThumbyDisplay::init):
+//           SCK 18, MOSI 19, chip select 17, data/command 16, reset 4, backlight 7 (PWM)
 //  buttons  one GPIO each, low while held: left 0, up 1, right 2, down 3, A 21, B 25, left bumper 6,
 //           right bumper 22, menu 26
 //  sound    a speaker on pin 23, switched on with 20
@@ -138,9 +138,17 @@ static void SendCommand(uint8_t command, uint8_t argCount = 0, const char* args 
 // Display
 // ===========================================================================
 
+//where the panel's top left corner is in the display's memory: 0, 0 on the GC9107, 2, 3 on the
+//ST7735S (set by PlatformThumbyDisplay::init)
+static uint16_t windowOffsetX = 0, windowOffsetY = 0;
+
 //the area of the display itself the pixels written next fill, both corners included
 static void SetDisplayWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
+	x0 += windowOffsetX;
+	x1 += windowOffsetX;
+	y0 += windowOffsetY;
+	y1 += windowOffsetY;
 	WriteCommand(0x2A);
 	SpiWrite((uint8_t)(x0 >> 8));
 	SpiWrite((uint8_t)x0);
@@ -154,6 +162,52 @@ static void SetDisplayWindow(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 	WriteCommand(0x2C);
 }
 
+//The display's ID, read the way TinyCircuits' own game engine reads it (Tiny-Game-Engine commit
+//64b5f0d): the first Thumby Colors have a GC9107, later ones an ST7735S, which needs another init.
+//SPI0 only sends, so this is done by hand with the pins under SIO: the display takes a bit on a
+//rising clock and, after a read command, puts the next bit of its answer on the data pin at a
+//falling one
+static void BitbangWriteByte(uint8_t data)
+{
+	gpio_init(LCD_MOSI_PIN);
+	gpio_set_dir(LCD_MOSI_PIN, GPIO_OUT);
+	for (int i = 7; i >= 0; i--)
+	{
+		gpio_put(LCD_SCK_PIN, 0);
+		gpio_put(LCD_MOSI_PIN, (data >> i) & 1);
+		gpio_put(LCD_SCK_PIN, 1);
+	}
+}
+
+static uint8_t BitbangReadByte(void)
+{
+	gpio_init(LCD_MOSI_PIN);
+	gpio_set_dir(LCD_MOSI_PIN, GPIO_IN);
+	uint8_t data = 0;
+	for (int i = 7; i >= 0; i--)
+	{
+		gpio_put(LCD_SCK_PIN, 0);
+		delay(1);                                           //the time the engine gives the display
+		gpio_put(LCD_SCK_PIN, 1);
+		if (gpio_get(LCD_MOSI_PIN))
+			data |= (uint8_t)(1 << i);
+	}
+	return data;
+}
+
+//a one byte read command (RDID2 DBh, RDID3 DCh) and its answer, in a transaction of its own
+static uint8_t ReadDisplayId(uint8_t command)
+{
+	gpio_put(LCD_CS_PIN, 0);
+	gpio_put(LCD_DC_PIN, 0);
+	BitbangWriteByte(command);
+	gpio_put(LCD_DC_PIN, 1);
+	const uint8_t value = BitbangReadByte();
+	gpio_put(LCD_CS_PIN, 1);
+	delay(20);
+	return value;
+}
+
 void PlatformThumbyDisplay::init(void)
 {
 	gpio_init(LCD_CS_PIN);
@@ -165,41 +219,90 @@ void PlatformThumbyDisplay::init(void)
 	gpio_init(LCD_RESET_PIN);
 	gpio_set_dir(LCD_RESET_PIN, GPIO_OUT);
 	gpio_put(LCD_RESET_PIN, 1);
+
+	//which display this unit has, after a reset pulse; the SPI block takes the pins after that.
+	//The GC9107 answers 91h 07h, anything else is taken for the ST7735S as the engine does
+	gpio_init(LCD_SCK_PIN);
+	gpio_set_dir(LCD_SCK_PIN, GPIO_OUT);
+	gpio_put(LCD_SCK_PIN, 0);
+	gpio_put(LCD_RESET_PIN, 0);
+	delay(50);
+	gpio_put(LCD_RESET_PIN, 1);
+	delay(150);
+	const uint8_t id2 = ReadDisplayId(0xDB);
+	const uint8_t id3 = ReadDisplayId(0xDC);
+	const bool gc9107 = (id2 == 0x91) && (id3 == 0x07);
+
 	spi_init(LCD_SPI, LCD_SPI_FREQ);
 	gpio_set_function(LCD_SCK_PIN, GPIO_FUNC_SPI);
 	gpio_set_function(LCD_MOSI_PIN, GPIO_FUNC_SPI);
 
-	//a reset pulse, then the init TinyCircuits' own game engine gives the GC9107
-	gpio_put(LCD_RESET_PIN, 0);
-	delay(10);
-	gpio_put(LCD_RESET_PIN, 1);
-	delay(120);
-	SendCommand(0xFE);                                  //inter register enable 1
-	SendCommand(0xEF);                                  //inter register enable 2
-	SendCommand(0xB0, 1, "\xc0");
-	SendCommand(0xB1, 1, "\x80");
-	SendCommand(0xB2, 1, "\x2f");
-	SendCommand(0xB3, 1, "\x03");
-	SendCommand(0xB7, 1, "\x01");
-	SendCommand(0xB6, 1, "\x19");
-	SendCommand(0xAC, 1, "\xc8");                       //RGB565 the usual way round
-	SendCommand(0xAB, 1, "\x0f");
-	SendCommand(0x3A, 1, "\x05");                       //16 bits per pixel
-	SendCommand(0xB4, 1, "\x04");
-	SendCommand(0xA8, 1, "\x07");                       //frame rate
-	SendCommand(0xB8, 1, "\x08");
-	SendCommand(0xE7, 1, "\x5a");                       //VREG control
-	SendCommand(0xE8, 1, "\x23");                       //VGH
-	SendCommand(0xE9, 1, "\x47");                       //VGL
-	SendCommand(0xEA, 1, "\x99");                       //VGH/VGL clock
-	SendCommand(0xC6, 1, "\x30");
-	SendCommand(0xC7, 1, "\x1f");
-	SendCommand(0xF0, 14, "\x05\x1D\x51\x2F\x85\x2A\x11\x62\x00\x07\x07\x0F\x08\x1F");   //gamma 1
-	SendCommand(0xF1, 14, "\x2E\x41\x62\x56\xA5\x3A\x3f\x60\x0F\x07\x0A\x18\x18\x1D");   //gamma 2
-	SendCommand(0x11);                                  //out of sleep mode
-	delay(120);
-	SendCommand(0x29);                                  //display on
-	delay(10);
+	if (gc9107)
+	{
+		//a reset pulse, then the init TinyCircuits' own game engine gives the GC9107
+		gpio_put(LCD_RESET_PIN, 0);
+		delay(10);
+		gpio_put(LCD_RESET_PIN, 1);
+		delay(120);
+		SendCommand(0xFE);                                  //inter register enable 1
+		SendCommand(0xEF);                                  //inter register enable 2
+		SendCommand(0xB0, 1, "\xc0");
+		SendCommand(0xB1, 1, "\x80");
+		SendCommand(0xB2, 1, "\x2f");
+		SendCommand(0xB3, 1, "\x03");
+		SendCommand(0xB7, 1, "\x01");
+		SendCommand(0xB6, 1, "\x19");
+		SendCommand(0xAC, 1, "\xc8");                       //RGB565 the usual way round
+		SendCommand(0xAB, 1, "\x0f");
+		SendCommand(0x3A, 1, "\x05");                       //16 bits per pixel
+		SendCommand(0xB4, 1, "\x04");
+		SendCommand(0xA8, 1, "\x07");                       //frame rate
+		SendCommand(0xB8, 1, "\x08");
+		SendCommand(0xE7, 1, "\x5a");                       //VREG control
+		SendCommand(0xE8, 1, "\x23");                       //VGH
+		SendCommand(0xE9, 1, "\x47");                       //VGL
+		SendCommand(0xEA, 1, "\x99");                       //VGH/VGL clock
+		SendCommand(0xC6, 1, "\x30");
+		SendCommand(0xC7, 1, "\x1f");
+		SendCommand(0xF0, 14, "\x05\x1D\x51\x2F\x85\x2A\x11\x62\x00\x07\x07\x0F\x08\x1F");   //gamma 1
+		SendCommand(0xF1, 14, "\x2E\x41\x62\x56\xA5\x3A\x3f\x60\x0F\x07\x0A\x18\x18\x1D");   //gamma 2
+		SendCommand(0x11);                                  //out of sleep mode
+		delay(120);
+		SendCommand(0x29);                                  //display on
+		delay(10);
+	}
+	else
+	{
+		//the ST7735S of later units, with the init the engine gives it. It is set up as 132x132: the
+		//panel shows columns 2..129 and rows 3..130 of it the way round MADCTL C8h (MY, MX, BGR) has
+		//them, the panel being BGR and IPS (inversion on)
+		gpio_put(LCD_RESET_PIN, 0);
+		delay(50);
+		gpio_put(LCD_RESET_PIN, 1);
+		delay(150);
+		SendCommand(0x11);                                  //out of sleep mode
+		delay(120);
+		SendCommand(0xB1, 3, "\x05\x3c\x3c");               //frame rate, normal mode
+		SendCommand(0xB2, 3, "\x05\x3c\x3c");               //frame rate, idle mode
+		SendCommand(0xB3, 6, "\x05\x3c\x3c\x05\x3c\x3c");   //frame rate, partial mode
+		SendCommand(0xB4, 1, "\x03");                       //dot inversion
+		SendCommand(0xC0, 3, "\xa4\x04\x84");               //power control 1
+		SendCommand(0xC1, 1, "\xc8");                       //power control 2
+		SendCommand(0xC2, 2, "\x0d\x00");                   //power control 3
+		SendCommand(0xC3, 2, "\x8d\x2a");                   //power control 4
+		SendCommand(0xC4, 2, "\x8d\xee");                   //power control 5
+		SendCommand(0xC5, 1, "\x1d");                       //VCOM
+		SendCommand(0xE0, 16, "\x0C\x0A\x06\x00\x1A\x11\x0B\x0A\x0B\x0C\x19\x33\x00\x06\x02\x10");  //gamma +
+		SendCommand(0xE1, 16, "\x0D\x0F\x03\x00\x11\x0A\x06\x08\x09\x0D\x1C\x3A\x00\x09\x07\x10");  //gamma -
+		SendCommand(0x35, 1, "\x00");                       //tearing effect line on
+		SendCommand(0x36, 1, "\xc8");                       //MADCTL: MY, MX, BGR
+		SendCommand(0x3A, 1, "\x05");                       //16 bits per pixel
+		SendCommand(0x21);                                  //inversion on
+		SendCommand(0x29);                                  //display on
+		delay(10);
+		windowOffsetX = 2;
+		windowOffsetY = 3;
+	}
 
 	//black until the game draws
 	startWrite();
