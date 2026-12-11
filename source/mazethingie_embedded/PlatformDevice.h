@@ -16,10 +16,11 @@
 //and the PlayStation Portable build (psp/CMakeLists.txt)
 //PLATFORM_PSP and the PlayStation Vita build (vita/CMakeLists.txt) PLATFORM_VITA and the Nintendo Switch
 //build (switch/CMakeLists.txt) PLATFORM_SWITCH and the Wii and GameCube builds (ogc/CMakeLists.txt) PLATFORM_OGC
-//and the Wii U build (wiiu/CMakeLists.txt) PLATFORM_WIIU, an Arduino build is picked from the defines the board package
+//and the Wii U build (wiiu/CMakeLists.txt) PLATFORM_WIIU and the PlayStation 2 build (ps2/CMakeLists.txt)
+//PLATFORM_PS2 and the PlayStation 3 build (ps3/CMakeLists.txt) PLATFORM_PS3, an Arduino build is picked from the defines the board package
 //of the board selected in the IDE sets. A build can still define one of the PLATFORM_ names itself,
 //then nothing is detected
-#if !defined(PLATFORM_SDL) && !defined(PLATFORM_WEB) && !defined(PLATFORM_DOS) && !defined(PLATFORM_PLAYDATE) && !defined(PLATFORM_LIBRETRO) && !defined(PLATFORM_GBA) && !defined(PLATFORM_NDS) && !defined(PLATFORM_3DS) && !defined(PLATFORM_PSX) && !defined(PLATFORM_N64) && !defined(PLATFORM_PSP) && !defined(PLATFORM_VITA) && !defined(PLATFORM_SWITCH) && !defined(PLATFORM_OGC) && !defined(PLATFORM_WIIU) && !defined(PLATFORM_GAMEBUINO) && !defined(PLATFORM_ESPBOY) && !defined(PLATFORM_PYBADGE) && !defined(PLATFORM_PICOSYSTEM) && !defined(PLATFORM_EXPLORER) && !defined(PLATFORM_TUFTY) && !defined(PLATFORM_THUMBY) && !defined(PLATFORM_AKA) && !defined(PLATFORM_KODEDOT) && !defined(PLATFORM_CHGAME)
+#if !defined(PLATFORM_SDL) && !defined(PLATFORM_WEB) && !defined(PLATFORM_DOS) && !defined(PLATFORM_PLAYDATE) && !defined(PLATFORM_LIBRETRO) && !defined(PLATFORM_GBA) && !defined(PLATFORM_NDS) && !defined(PLATFORM_3DS) && !defined(PLATFORM_PSX) && !defined(PLATFORM_N64) && !defined(PLATFORM_PSP) && !defined(PLATFORM_VITA) && !defined(PLATFORM_SWITCH) && !defined(PLATFORM_OGC) && !defined(PLATFORM_WIIU) && !defined(PLATFORM_PS2) && !defined(PLATFORM_PS3) && !defined(PLATFORM_GAMEBUINO) && !defined(PLATFORM_ESPBOY) && !defined(PLATFORM_PYBADGE) && !defined(PLATFORM_PICOSYSTEM) && !defined(PLATFORM_EXPLORER) && !defined(PLATFORM_TUFTY) && !defined(PLATFORM_THUMBY) && !defined(PLATFORM_AKA) && !defined(PLATFORM_KODEDOT) && !defined(PLATFORM_CHGAME)
   #if defined(ADAFRUIT_PYBADGE_M4_EXPRESS) || defined(ADAFRUIT_PYGAMER_M4_EXPRESS)
     //Adafruit's board package, the PyGamer builds the same code with its joystick as the d-pad
     #define PLATFORM_PYBADGE 1
@@ -107,6 +108,10 @@
 #include "PlatformOGC.h"
 #elif defined(PLATFORM_WIIU)
 #include "PlatformWiiU.h"
+#elif defined(PLATFORM_PS2)
+#include "PlatformPS2.h"
+#elif defined(PLATFORM_PS3)
+#include "PlatformPS3.h"
 #endif
 
 #endif

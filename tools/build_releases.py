@@ -30,6 +30,9 @@ Every file is named <device>_<game><variant>.<ext>, for example PicoSystem_Mazet
   Wii            .zip   unzip it into the root of the SD card, the Homebrew Channel lists apps/<game>
   GameCube       .dol   run it from Swiss, or open it in Dolphin
   WiiU           .wuhb  copy it into wiiu/apps/ on the SD card for Aroma, or open it in Cemu
+  PS2            .zip   APPS/<game>/ with the ELF and title.cfg: unzip it onto OPL's device, or start
+                        the ELF from uLaunchELF or FreeMcBoot, or open it in PCSX2
+  PS3            .pkg   install it from the XMB's Package Manager (custom firmware or HEN), or in RPCS3
 
 The settings of a build (SCREENBUFFER, SCALESCREEN, ...) are passed to the compiler as defines, the
 device headers only use their own values for what a build does not set. The sources are not
@@ -43,7 +46,9 @@ libretro-common (--libretro-common) and MSYS2's cmake, ninja and gcc. The GBA bu
 libgba (--devkitpro), the DS build devkitARM, libnds and calico from the same folder and the 3DS build devkitARM and libctru, and the PlayStation build PSn00bSDK (--psn00bsdk) and the Nintendo 64 build the mips64-elf
 toolchain with libdragon (--n64). The Switch build needs devkitA64 and libnx, the Wii and GameCube
 builds devkitPPC and libogc, and the Wii U build devkitPPC, wut and devkitPro's SDL2 for it
-(wiiu-sdl2, in portlibs/wiiu), all from the --devkitpro folder.
+(wiiu-sdl2, in portlibs/wiiu), all from the --devkitpro folder. The PlayStation 2 build needs ps2dev
+with its SDL2 (--ps2dev), the PlayStation 3 build ps3dev with PSL1GHT (--ps3dev), which only runs
+on Linux: on Windows that build runs in WSL, like the PSP's.
 
 Usage:
   python tools/build_releases.py                 build everything
@@ -77,6 +82,9 @@ Usage:
                   devkitPPC, libogc, wut, portlibs/wiiu and tools (default DEVKITPRO, or C:/devkitarm)
   --pspdev DIR    the pspdev toolchain for the PSP (default PSPDEV_DIR, or C:/psp_dev)
   --vitasdk DIR   VitaSDK for the PlayStation Vita (default VITASDK, or C:/psvita_dev)
+  --ps2dev DIR    ps2dev for the PlayStation 2: ee, ps2sdk and gsKit (default PS2DEV, or C:/ps2_dev)
+  --ps3dev DIR    ps3dev with PSL1GHT installed in it, for the PlayStation 3 (default PS3DEV, or
+                  C:/ps3_dev). Linux binaries: on Windows WSL runs them from this folder
   --psn00bsdk DIR the folder PSn00bSDK is installed in (default PSN00BSDK_PREFIX, or C:/psn00bsdk)
   --n64 DIR       the folder with the mips64-elf toolchain and libdragon (default N64_INST, or
                   C:/n64_dev)
@@ -144,6 +152,8 @@ TARGETS = [
     ("Wii", "", {}),
     ("GameCube", "", {}),
     ("WiiU", "", {}),
+    ("PS2", "", {}),
+    ("PS3", "", {}),
 ]
 
 # ============================================================================================
@@ -297,6 +307,16 @@ DEVICES = {
     "GameCube": {
         "ogc": "gamecube",
         "outputs": ["dol"],
+    },
+    # built from ps2/, see build_ps2: OPL's apps folder with the ELF and its title.cfg, zipped
+    "PS2": {
+        "ps2": True,
+        "outputs": ["zip"],
+    },
+    # built from ps3/, see build_ps3: the package the XMB installs
+    "PS3": {
+        "ps3": True,
+        "outputs": ["pkg"],
     },
     # built from wiiu/, see build_wiiu: the bundle Aroma runs, with its icon and splash screens
     "WiiU": {
@@ -1012,6 +1032,53 @@ def build_wiiu(defines, build_dir, msys2, devkitpro, log):
     return build_devkitpro("wiiu", defines, build_dir, msys2, devkitpro, log)
 
 
+def build_ps2(defines, build_dir, msys2, ps2dev, log):
+    """Builds the PlayStation 2 program with CMake and ninja from MSYS2, returns the path of the
+    zip of OPL's apps folder without extension"""
+    env = tool_env([msys2])
+    cmake = tool(msys2, "cmake")
+    settings = ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DPS2DEV=" + ps2dev]
+    settings += ["-D%s=%s" % (name, value) for name, value in sorted(defines.items())]
+    shutil.rmtree(build_dir, ignore_errors=True)
+    os.makedirs(build_dir)
+    with open(log, "w") as f:
+        for command in ([cmake, "-S", os.path.join(PLATFORMS, "ps2"), "-B", build_dir] + settings, [cmake, "--build", build_dir]):
+            if subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, env=env).returncode != 0:
+                return None
+    return os.path.join(build_dir, GAME)
+
+
+def build_ps3(defines, build_dir, ps3dev, log):
+    """Builds the PlayStation 3 package, returns the path of the build's files without extension.
+    ps3dev only runs on Linux, so on Windows the build runs in WSL and writes into the same folder"""
+    settings = ["-D%s=%s" % (name, value) for name, value in sorted(defines.items())]
+    source = os.path.join(PLATFORMS, "ps3")
+    shutil.rmtree(build_dir, ignore_errors=True)
+    os.makedirs(build_dir)
+    if os.name == "nt":
+        # WSL reaches the Windows drives under /mnt. The build runs from a script and not from
+        # "wsl bash -c <line>", for the same reason as the PSP's, see build_psp
+        def wsl_path(path):
+            path = os.path.abspath(path).replace("\\", "/")
+            return "/mnt/" + path[0].lower() + path[2:]
+        os.makedirs(WORK, exist_ok=True)
+        script_path = os.path.join(WORK, "build_ps3.sh")
+        with open(script_path, "w", newline="\n") as f:
+            f.write("#!/bin/bash\nset -e\n")
+            f.write("cmake -S %s -B %s -DPS3DEV=%s %s\n" % (wsl_path(source), wsl_path(build_dir), wsl_path(ps3dev), " ".join(settings)))
+            f.write("cmake --build %s --parallel\n" % wsl_path(build_dir))
+        commands = [["wsl", "--", "bash", wsl_path(script_path)]]
+    else:
+        commands = [["cmake", "-S", source, "-B", build_dir, "-DPS3DEV=" + ps3dev] + settings,
+                    ["cmake", "--build", build_dir, "--parallel"]]
+    with open(log, "w") as f:
+        for command in commands:
+            if subprocess.run(command, stdout=f, stderr=subprocess.STDOUT).returncode != 0:
+                return None
+    out = os.path.join(build_dir, GAME)
+    return out if os.path.exists(out + ".pkg") else None
+
+
 def build_psx(defines, build_dir, msys2, psn00bsdk, log):
     """Builds the PlayStation's PS-EXE with CMake and ninja from MSYS2, returns the path of the
     program without extension"""
@@ -1249,6 +1316,8 @@ def main():
                              "output is still built")
     parser.add_argument("--pspdev", default=os.environ.get("PSPDEV_DIR", "C:/psp_dev"))
     parser.add_argument("--vitasdk", default=os.environ.get("VITASDK", "C:/psvita_dev"))
+    parser.add_argument("--ps2dev", default=os.environ.get("PS2DEV", "C:/ps2_dev"))
+    parser.add_argument("--ps3dev", default=os.environ.get("PS3DEV", "C:/ps3_dev"))
     parser.add_argument("--libretro-common", default=os.environ.get("LIBRETRO_COMMON_DIR", "C:/github/libretro-common"))
     parser.add_argument("--playdate-arm", default=os.environ.get("PLAYDATE_ARM_BIN", "C:/playdate/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin"))
     args = parser.parse_args()
@@ -1332,6 +1401,10 @@ def main():
             built = build_3ds(defines, build_dir, args.msys2, args.devkitpro, log)
         elif DEVICES[device].get("switch"):
             built = build_switch(defines, build_dir, args.msys2, args.devkitpro, log)
+        elif DEVICES[device].get("ps3"):
+            built = build_ps3(defines, build_dir, args.ps3dev, log)
+        elif DEVICES[device].get("ps2"):
+            built = build_ps2(defines, build_dir, args.msys2, args.ps2dev, log)
         elif DEVICES[device].get("wiiu"):
             built = build_wiiu(defines, build_dir, args.msys2, args.devkitpro, log)
         elif DEVICES[device].get("ogc"):

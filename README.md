@@ -61,6 +61,8 @@ The game's buttons on every device:
 | Wii, Classic Controller | d-pad | a | b |
 | GameCube (and Wii) | d-pad or the stick | A | B |
 | Wii U, GamePad or Pro Controller | d-pad or the left stick | A | B |
+| PlayStation 2 | d-pad or the left stick | Cross | Circle |
+| PlayStation 3 | d-pad or the left stick | Cross | Circle |
 | Windows | arrow keys | X | C |
 | MS-DOS | arrow keys | X | C |
 | Browser | arrow keys | X | C |
@@ -100,6 +102,8 @@ Every [release](https://github.com/joyrider3774/mazethingie_embedded/releases) h
 | [PlayStation Vita](https://en.wikipedia.org/wiki/PlayStation_Vita) | Vita_Mazethingie.vpk | install it with VitaShell on a Vita with homebrew enabled, or open it in Vita3K |
 | [Nintendo Switch](https://en.wikipedia.org/wiki/Nintendo_Switch) | Switch_Mazethingie.nro | copy it into /switch/ on the SD card and start it from the Homebrew Menu, or open it in Ryujinx. + goes back to the Homebrew Menu, the options are saved in sdmc:/switch/Mazethingie_v1.0/ |
 | [Wii](https://en.wikipedia.org/wiki/Wii) | Wii_Mazethingie.zip | unzip it into the root of the SD card (or USB drive): the Homebrew Channel lists it from apps/Mazethingie/, with its icon and description. HOME goes back to the Homebrew Channel, the options are saved beside boot.dol. Or open boot.dol in Dolphin |
+| [PlayStation 2](https://en.wikipedia.org/wiki/PlayStation_2) | PS2_Mazethingie.zip | unzip it onto OPL's USB drive, SMB share or hard disk: OPL lists it among its apps from APPS/Mazethingie/ (its title.cfg). Or start APPS/Mazethingie/Mazethingie.ELF from uLaunchELF or FreeMcBoot, or open it in PCSX2. The options are saved on the memory card in slot 1, in mc0:/JOYR00009/, which the console's browser shows as Mazethingie with the box art |
+| [PlayStation 3](https://en.wikipedia.org/wiki/PlayStation_3) | PS3_Mazethingie.pkg | install it from the XMB's Package Manager on a console with custom firmware or HEN, or with File > Install Packages in RPCS3. It appears in the Game column as Mazethingie with its icon and background, title ID JOYR00009, and saves its options in its own folder, /dev_hdd0/game/JOYR00009/USRDIR/ |
 | [GameCube](https://en.wikipedia.org/wiki/GameCube) | GameCube_Mazethingie.dol | start it from Swiss, or open it in Dolphin. START goes back to the loader, the options are saved beside the .dol when it was started from an SD card adapter |
 | [Wii U](https://en.wikipedia.org/wiki/Wii_U) | WiiU_Mazethingie.wuhb | copy it into wiiu/apps/ on the SD card and start it from Aroma's menu, with its icon and splash screens, or open it in Cemu. HOME is the console's own menu, the options are saved in wiiu/Mazethingie_v1.0/ on the SD card |
 | Windows | Windows_Mazethingie.exe | runs on its own, the settings are saved next to it in Mazethingie.sav |
@@ -135,6 +139,10 @@ On the PlayStation Vita the game is blown up four times to 512x512 in the middle
 
 On the Nintendo Switch the game is scaled to 720x720 in the middle of the 1280x720 screen, docked or in the hand, with black bars at the sides. Any of the usual controllers plays it. Its tones are a square wave played through audout at 48 kHz. The .nro carries its own icon (the box art) and details for the Homebrew Menu, and its application ID is 054A4F5952009000, in step with the Vita's JOYR00009.
 
+On the PlayStation 2 the game is scaled to the height of the 640x448 television picture in its middle, kept square, through SDL2 and gsKit. Its tones are a square wave made in SDL2's audio callback and played through audsrv. The program loads only the drivers it needs (the controllers, the sound and the memory card), so it starts on a console without a network adapter or hard disk too. Its save folder, JOYR00009, follows the game's Vita title ID, and its icon.sys and icon (made from the box art by tools/ps2icn.py) are what the console's browser shows.
+
+On the PlayStation 3 the game is scaled to the screen's height in its middle, at whatever resolution the console is set to, in two frame buffers the RSX shows in turn. Its tones are a square wave written into the audio port's ring of blocks. The package's PARAM.SFO carries the title, version and title ID JOYR00009 (the game's Vita title ID, which is also a valid PlayStation 3 one), and its ICON0.PNG and PIC1.PNG are made from the box art. The PS button opens the console's own menu, which can end the game.
+
 On the Wii and the GameCube the game is scaled to the height of the television picture in its middle, with black bars at the sides, and kept square on a PAL picture and on a Wii set to 16:9. The Wii plays it with a Wii Remote held sideways or upright (its accelerometer tells the game which, so the d-pad always points the way it looks; - and + are L and R), a Classic Controller or a GameCube controller, the GameCube with its own controller. Its tones are a square wave looped on one of ASND's voices.
 
 On the Wii U the game is scaled to 720x720 in the middle of the television picture and shown on the GamePad at the same time, through SDL2, with black bars at the sides. It plays with the GamePad, a Pro Controller, a Classic Controller or a Wii Remote held sideways (2 = A, 1 = B, - and + are L and R), and its tones are a square wave made in SDL2's audio callback. The .wuhb has no title ID of its own: Aroma and Cemu make one from it.
@@ -168,6 +176,8 @@ The script looks for everything in the place it is installed in here. A tool som
 | `--chgame DIR` | the CHGame source repository, whose tools write the `.chgame` cart | `C:/github/CHGame`, `CHGAME_DIR` |
 | `--pspdev DIR` | the pspdev toolchain | `C:/psp_dev`, `PSPDEV_DIR` |
 | `--vitasdk DIR` | VitaSDK | `C:/psvita_dev`, `VITASDK` |
+| `--ps2dev DIR` | ps2dev (ee, ps2sdk with its SDL2, gsKit) | `C:/ps2_dev`, `PS2DEV` |
+| `--ps3dev DIR` | ps3dev with PSL1GHT, Linux binaries (run through WSL on Windows) | `C:/ps3_dev`, `PS3DEV` |
 | `--sdl2-mingw DIR` | SDL2's mingw package, its x86_64-w64-mingw32 folder | `SDL2_MINGW` |
 | `--kodedot-idf DIR` | ESP-IDF 6.1 for the Kode Dot build, which fetches kode-sdk itself on its first build | `C:/github/esp-idf-v6.1`, `KODEDOT_IDF_PATH` |
 
@@ -232,6 +242,8 @@ The Vita build needs VitaSDK, see `platforms/vita/CMakeLists.txt`
 The Nintendo Switch build needs devkitA64 and libnx, see `platforms/switch/CMakeLists.txt`  
 The Wii and GameCube builds need devkitPPC and libogc, see `platforms/ogc/CMakeLists.txt`  
 The Wii U build needs devkitPPC, wut and devkitPro's wiiu-sdl2, see `platforms/wiiu/CMakeLists.txt`  
+The PlayStation 3 build needs ps3dev with PSL1GHT built into it, see `platforms/ps3/CMakeLists.txt`. ps3dev only runs on Linux and macOS: on Windows `build_releases.py` runs that build in WSL, from the Linux toolchain in `--ps3dev`  
+The PlayStation 2 build needs ps2dev with its SDL2, see `platforms/ps2/CMakeLists.txt`. On Windows its release is a 32 bit build that leaves out the MinGW DLLs its compiler needs (libgcc_s_dw2-1, libgmp-10, libisl-23, libmpc-3, libmpfr-6, libiconv-2, libwinpthread-1 and libzstd): copy MSYS2's 32 bit (mingw32) ones next to every program in it, or it fails with 0xc000007b  
 The browser build needs Emscripten, see `platforms/web/CMakeLists.txt`  
 The MS-DOS build needs DJGPP, see `platforms/dos/CMakeLists.txt`
 

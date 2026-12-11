@@ -55,6 +55,13 @@ env:
   # the other toolchains
   SDL2_VERSION: 2.32.10
   PSPDEV_RELEASE: v20260901
+  # ps2dev for the PlayStation 2, with its SDL2, from its own release
+  PS2DEV_RELEASE: v2.0.0
+  PS2DEV_SHA256: c8e5dedccf62084d476894e88cd0451b57f1ed288e741eb3c1263010aaffc028
+  # ps3dev for the PlayStation 3: the ps3toolchain nightly with PSL1GHT built into it, on
+  # joyrider3774/sdks (PSL1GHT has no release of its own). PACKAGES.txt in it says what it was made from
+  PS3DEV_ASSET: ps3dev-psl1ght-linux-x86_64.tar.xz
+  PS3DEV_SHA256: 838e5328ca5cff5f094cb10b41da5b397bebb9680586eb4f6350713381aeac1e
   VITASDK_RELEASE: softfp-linux-v2.228
   VITASDK_ASSET: vitasdk-x86_64-linux-gnu-2022-08-14_14-50-39.tar.bz2
   # PSn00bSDK and the GCC it needs, both from its own release
@@ -113,6 +120,27 @@ jobs:
           curl -sL -o pspdev.tar.gz \
             https://github.com/pspdev/pspdev/releases/download/${PSPDEV_RELEASE}/pspdev-ubuntu-latest-x86_64.tar.gz
           mkdir -p pspdev && tar -xzf pspdev.tar.gz -C pspdev --strip-components=1 && rm pspdev.tar.gz
+          echo "::endgroup::"
+
+          echo "::group::ps2dev"
+          curl -sSfL --retry 5 -o ps2dev.tar.gz \
+            https://github.com/ps2dev/ps2dev/releases/download/${PS2DEV_RELEASE}/ps2dev-ubuntu-latest.tar.gz
+          echo "${PS2DEV_SHA256}  ps2dev.tar.gz" | sha256sum -c -
+          mkdir -p ps2dev && tar -xzf ps2dev.tar.gz -C ps2dev --strip-components=1 && rm ps2dev.tar.gz
+          test -x ps2dev/ee/bin/mips64r5900el-ps2-elf-gcc
+          test -f ps2dev/ps2sdk/ports/lib/libSDL2.a
+          echo "::endgroup::"
+
+          echo "::group::ps3dev"
+          curl -sSfL --retry 5 -o ps3dev.tar.xz \
+            https://github.com/joyrider3774/sdks/releases/download/${DEVKITPRO_RELEASE}/${PS3DEV_ASSET}
+          echo "${PS3DEV_SHA256}  ps3dev.tar.xz" | sha256sum -c -
+          tar -xJf ps3dev.tar.xz && rm ps3dev.tar.xz
+          test -x ps3dev/ppu/bin/ppu-g++
+          test -f ps3dev/psl1ght/ppu/include/rsx/rsx.h
+          # PSL1GHT's own tools are built against the runner's libraries (GMP, OpenSSL): one run
+          # shows they load
+          ps3dev/bin/sfo --version
           echo "::endgroup::"
 
           echo "::group::VitaSDK"
@@ -335,6 +363,8 @@ jobs:
             --emsdk "$HOME/toolchains/emsdk" \
             --dosdev "$HOME/toolchains/dos_dev" \
             --pspdev "$HOME/toolchains/pspdev" \
+            --ps2dev "$HOME/toolchains/ps2dev" \
+            --ps3dev "$HOME/toolchains/ps3dev" \
             --vitasdk "$HOME/toolchains/vitasdk" \
             --libretro-common "$HOME/toolchains/libretro-common" \
             --idf "$HOME/toolchains/esp-idf" \
