@@ -70,11 +70,13 @@ env:
   EMSDK_VERSION: 6.0.4
   LIBDRAGON_TOOLCHAIN: gcc-toolchain-mips64-x86_64.deb
   LIBDRAGON_COMMIT: e356bf3f56f7afbf7e5246329562f145965cfdfc
-  # devkitARM, libgba, libnds and libctru come from a repack of devkitPro's gba-dev, nds-dev and
-  # 3ds-dev packages on joyrider3774/sdks: pkg.devkitpro.org answers runners with 403 too often
+  # devkitARM, libgba, libnds, libctru, devkitA64, libnx, devkitPPC, libogc, wut and SDL2 for the
+  # Wii U come from a repack of devkitPro's gba-dev, nds-dev and 3ds-dev packages with the Switch,
+  # Wii, GameCube and Wii U ones added, on joyrider3774/sdks: pkg.devkitpro.org answers runners
+  # with 403 too often
   DEVKITPRO_RELEASE: v1.0
-  DEVKITPRO_ASSET: devkitpro-gba-nds-3ds-dev-linux-x86_64-r68.tar.xz
-  DEVKITPRO_SHA256: 29506cb5ed1a57b89bc8589d3747caf94957128605afe1c9617f029d0cef0f69
+  DEVKITPRO_ASSET: devkitpro-gba-nds-3ds-switch-wii-gamecube-wiiu-dev-linux-x86_64.tar.xz
+  DEVKITPRO_SHA256: 222a99da8616720a9728bbc33c596e5c0efcf486f890d6f602358f30074f0225
 
 jobs:
   build:
@@ -197,7 +199,7 @@ jobs:
           tar -xzf arduino-cli.tar.gz -C bin arduino-cli && rm arduino-cli.tar.gz
           echo "::endgroup::"
 
-      - name: Install devkitARM, libgba, libnds and libctru for the GBA, the DS and the 3DS
+      - name: Install devkitARM, devkitA64 and devkitPPC for the GBA, DS, 3DS, Switch, Wii, GameCube and Wii U
         run: |
           set -e
           # the archive holds a devkitpro folder (devkitARM, libgba, tools, ...) that goes in /opt,
@@ -213,6 +215,16 @@ jobs:
           test -f /opt/devkitpro/calico/share/ds9.specs
           test -x /opt/devkitpro/tools/bin/3dsxtool
           test -f /opt/devkitpro/libctru/include/3ds.h
+          test -x /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc
+          test -f /opt/devkitpro/libnx/include/switch.h
+          test -x /opt/devkitpro/tools/bin/elf2nro
+          test -x /opt/devkitpro/devkitPPC/bin/powerpc-eabi-gcc
+          test -f /opt/devkitpro/libogc/include/gccore.h
+          test -x /opt/devkitpro/tools/bin/elf2dol
+          test -f /opt/devkitpro/wut/include/wut.h
+          test -x /opt/devkitpro/tools/bin/elf2rpl
+          test -x /opt/devkitpro/tools/bin/wuhbtool
+          test -f /opt/devkitpro/portlibs/wiiu/lib/libSDL2.a
 
       # ------------------------------------------------------------------ the Arduino boards
       # not cached either: the cache only held ~/.arduino15, the libraries go in ~/Arduino/libraries,

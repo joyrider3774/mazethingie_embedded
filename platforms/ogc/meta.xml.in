@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>@APP_TITLE@</name>
+  <coder>@APP_AUTHOR@</coder>
+  <version>@APP_VERSION@</version>
+  <release_date>@APP_RELEASE_DATE@</release_date>
+  <short_description>@APP_SHORT@</short_description>
+  <long_description>@APP_LONG@</long_description>
+</app>

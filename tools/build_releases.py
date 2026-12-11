@@ -26,6 +26,10 @@ Every file is named <device>_<game><variant>.<ext>, for example PicoSystem_Mazet
   N64            .z64   a Nintendo 64 ROM, for an emulator or a flash cart
   PSP            .PBP   copy it as EBOOT.PBP into ms0:/PSP/GAME/<game>/ on the memory stick, or open it in PPSSPP
   Vita           .vpk   install it with VitaShell on a Vita with homebrew enabled, or open it in Vita3K
+  Switch         .nro   copy it into sdmc:/switch/ for the Homebrew Menu, or open it in Ryujinx
+  Wii            .zip   unzip it into the root of the SD card, the Homebrew Channel lists apps/<game>
+  GameCube       .dol   run it from Swiss, or open it in Dolphin
+  WiiU           .wuhb  copy it into wiiu/apps/ on the SD card for Aroma, or open it in Cemu
 
 The settings of a build (SCREENBUFFER, SCALESCREEN, ...) are passed to the compiler as defines, the
 device headers only use their own values for what a build does not set. The sources are not
@@ -37,7 +41,9 @@ build, MSYS2 with the mingw64 cmake, ninja, gcc and SDL2 packages. The Playdate 
 SDK and the ARM gcc of its instructions, and MSYS2's gcc for the simulator's dll. The libretro core needs
 libretro-common (--libretro-common) and MSYS2's cmake, ninja and gcc. The GBA build needs devkitARM and
 libgba (--devkitpro), the DS build devkitARM, libnds and calico from the same folder and the 3DS build devkitARM and libctru, and the PlayStation build PSn00bSDK (--psn00bsdk) and the Nintendo 64 build the mips64-elf
-toolchain with libdragon (--n64).
+toolchain with libdragon (--n64). The Switch build needs devkitA64 and libnx, the Wii and GameCube
+builds devkitPPC and libogc, and the Wii U build devkitPPC, wut and devkitPro's SDL2 for it
+(wiiu-sdl2, in portlibs/wiiu), all from the --devkitpro folder.
 
 Usage:
   python tools/build_releases.py                 build everything
@@ -67,7 +73,8 @@ Usage:
   --playdate-arm DIR  the bin folder of the ARM gcc for the Playdate (default PLAYDATE_ARM_BIN, or
                       C:/playdate/arm-gnu-toolchain-14.2.rel1-mingw-w64-i686-arm-none-eabi/bin)
   --libretro-common DIR  the libretro-common folder (default LIBRETRO_COMMON_DIR, or C:/github/libretro-common)
-  --devkitpro DIR the folder with devkitARM, libgba, libnds, calico and tools (default DEVKITPRO, or C:/devkitarm)
+  --devkitpro DIR the folder with devkitARM, libgba, libnds, calico, libctru, devkitA64, libnx,
+                  devkitPPC, libogc, wut, portlibs/wiiu and tools (default DEVKITPRO, or C:/devkitarm)
   --pspdev DIR    the pspdev toolchain for the PSP (default PSPDEV_DIR, or C:/psp_dev)
   --vitasdk DIR   VitaSDK for the PlayStation Vita (default VITASDK, or C:/psvita_dev)
   --psn00bsdk DIR the folder PSn00bSDK is installed in (default PSN00BSDK_PREFIX, or C:/psn00bsdk)
@@ -133,6 +140,10 @@ TARGETS = [
     ("N64", "_Web", {"N64_EMU_COMPAT": 1}),
     ("PSP", "", {}),
     ("Vita", "", {}),
+    ("Switch", "", {}),
+    ("Wii", "", {}),
+    ("GameCube", "", {}),
+    ("WiiU", "", {}),
 ]
 
 # ============================================================================================
@@ -272,6 +283,25 @@ DEVICES = {
     "3DS": {
         "3ds": True,
         "outputs": ["3dsx"],
+    },
+    # built from switch/, see build_switch
+    "Switch": {
+        "switch": True,
+        "outputs": ["nro"],
+    },
+    # built from ogc/, see build_ogc: the Homebrew Channel's folder as a zip, and a GameCube .dol
+    "Wii": {
+        "ogc": "wii",
+        "outputs": ["zip"],
+    },
+    "GameCube": {
+        "ogc": "gamecube",
+        "outputs": ["dol"],
+    },
+    # built from wiiu/, see build_wiiu: the bundle Aroma runs, with its icon and splash screens
+    "WiiU": {
+        "wiiu": True,
+        "outputs": ["wuhb"],
     },
     # built from psx/, see build_psx
     "PSX": {
@@ -950,6 +980,38 @@ def build_3ds(defines, build_dir, msys2, devkitpro, log):
     return os.path.join(build_dir, GAME)
 
 
+def build_devkitpro(folder, defines, build_dir, msys2, devkitpro, log, settings=()):
+    """Builds one of the devkitPro platforms in platforms/<folder> with CMake and ninja from MSYS2,
+    returns the path of what it made without extension"""
+    env = tool_env([msys2])
+    cmake = tool(msys2, "cmake")
+    settings = ["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DDEVKITPRO=" + devkitpro] + list(settings)
+    settings += ["-D%s=%s" % (name, value) for name, value in sorted(defines.items())]
+    shutil.rmtree(build_dir, ignore_errors=True)
+    os.makedirs(build_dir)
+    with open(log, "w") as f:
+        for command in ([cmake, "-S", os.path.join(PLATFORMS, folder), "-B", build_dir] + settings, [cmake, "--build", build_dir]):
+            if subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, env=env).returncode != 0:
+                return None
+    return os.path.join(build_dir, GAME)
+
+
+def build_switch(defines, build_dir, msys2, devkitpro, log):
+    """Builds the Nintendo Switch program (.nro, with its icon and details) with devkitA64 and libnx"""
+    return build_devkitpro("switch", defines, build_dir, msys2, devkitpro, log)
+
+
+def build_ogc(console, defines, build_dir, msys2, devkitpro, log):
+    """Builds the Wii (console "wii", the .dol and the Homebrew Channel's folder zipped) or the
+    GameCube (console "gamecube", the .dol) with devkitPPC and libogc"""
+    return build_devkitpro("ogc", defines, build_dir, msys2, devkitpro, log, ["-DOGC_CONSOLE=" + console])
+
+
+def build_wiiu(defines, build_dir, msys2, devkitpro, log):
+    """Builds the Wii U bundle (.wuhb, with its icon and splash screens) with devkitPPC, wut and SDL2"""
+    return build_devkitpro("wiiu", defines, build_dir, msys2, devkitpro, log)
+
+
 def build_psx(defines, build_dir, msys2, psn00bsdk, log):
     """Builds the PlayStation's PS-EXE with CMake and ninja from MSYS2, returns the path of the
     program without extension"""
@@ -1268,6 +1330,12 @@ def main():
             built = build_nds(defines, build_dir, args.msys2, args.devkitpro, log)
         elif DEVICES[device].get("3ds"):
             built = build_3ds(defines, build_dir, args.msys2, args.devkitpro, log)
+        elif DEVICES[device].get("switch"):
+            built = build_switch(defines, build_dir, args.msys2, args.devkitpro, log)
+        elif DEVICES[device].get("wiiu"):
+            built = build_wiiu(defines, build_dir, args.msys2, args.devkitpro, log)
+        elif DEVICES[device].get("ogc"):
+            built = build_ogc(DEVICES[device]["ogc"], defines, build_dir, args.msys2, args.devkitpro, log)
         elif DEVICES[device].get("psx"):
             built = build_psx(defines, build_dir, args.msys2, args.psn00bsdk, log)
         elif DEVICES[device].get("n64"):
