@@ -10,6 +10,11 @@ The game at twice its own 128x128:
 | --- | --- | --- |
 | ![Mazethingie title screen](metadata/screenshots/title.png) | ![Mazethingie in game](metadata/screenshots/ingame.png) | <img src="metadata/boxart.png" alt="Mazethingie box art" width="256"> |
 
+## Gameplay video
+[metadata/video/gameplay.mp4](metadata/video/gameplay.mp4) shows a 30x30 maze being solved, with sound. It was recorded
+from the [Mote port](https://github.com/joyrider3774/mote_games/tree/master/mazethingie) of Mazethingie for the Thumby Color, in
+Mote Studio's emulator, at 512x512 (four times the game's 128x128).
+
 ## Game Features:
 - Every maze is generated on the spot, no two are the same
 - Maze width and height can be set from 10 up to 30 rooms
